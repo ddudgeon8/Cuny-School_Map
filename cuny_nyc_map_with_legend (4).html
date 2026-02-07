@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>CUNY Schools in New York City — Interactive Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #wrap { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+    header {
+      padding: 10px 12px;
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      border-bottom: 1px solid #ddd;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: #fff;
+      z-index: 5;
+    }
+    header h1 { font-size: 16px; margin: 0; font-weight: 650; }
+    .meta { font-size: 12px; color: #555; }
+    .controls { display:flex; gap:8px; align-items:center; flex-wrap: wrap; margin-left:auto; }
+    input[type="search"] {
+      padding: 8px 10px; border: 1px solid #ccc; border-radius: 10px;
+      min-width: 260px; font-size: 14px;
+    }
+    button {
+      padding: 8px 10px; border: 1px solid #ccc; border-radius: 10px;
+      background: #fff; cursor: pointer; font-size: 14px;
+    }
+
+    /* Layout: sidebar legend + map */
+    #main {
+      height: 100%;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: 0; /* allow child scrolling */
+    }
+    #legend {
+      border-right: 1px solid #ddd;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      background: #fff;
+      overflow: auto;
+      padding: 10px 12px;
+    }
+    #legend h2 {
+      font-size: 14px;
+      margin: 0 0 8px 0;
+      font-weight: 650;
+    }
+    #legend .hint {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+    .legend-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .legend-item {
+      border: 1px solid #e6e6e6;
+      border-radius: 12px;
+      padding: 10px 10px;
+      cursor: pointer;
+      background: #fff;
+    }
+    .legend-item:hover {
+      border-color: #cfcfcf;
+    }
+    .legend-title {
+      font-weight: 650;
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+    .legend-address {
+      font-size: 12px;
+      color: #555;
+      line-height: 1.35;
+    }
+    .legend-empty {
+      font-size: 13px;
+      color: #666;
+      padding: 8px 2px;
+    }
+    #map { height: 100%; width: 100%; }
+
+    @media (max-width: 900px) {
+      #main { grid-template-columns: 1fr; grid-template-rows: 260px 1fr; }
+      #legend { border-right: none; border-bottom: 1px solid #ddd; }
+    }
+
+    .popup-title { font-weight: 650; margin-bottom: 4px; }
+    .popup-address { font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <header>
+      <div>
+        <h1>CUNY Schools in New York City</h1>
+        <div class="meta"><span id="count"></span> locations • Search filters both markers and the legend</div>
+      </div>
+      <div class="controls">
+        <input id="q" type="search" placeholder="Search (e.g., 'Queens', 'Law', 'BMCC')…" autocomplete="off"/>
+        <button id="fit">Fit to results</button>
+        <button id="reset">Reset</button>
+      </div>
+    </header>
+
+    <div id="main">
+      <aside id="legend">
+        <h2>Legend</h2>
+        <div class="hint">Click a school to zoom to it and open its marker popup.</div>
+        <ul id="legendList" class="legend-list"></ul>
+        <div id="legendEmpty" class="legend-empty" style="display:none;">No matches. Try a different search.</div>
+      </aside>
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+  <script>
+    const SCHOOLS = [{"name": "Borough of Manhattan Community College (BMCC)", "address": "199 Chambers Street, New York, NY 10007", "lat": 40.717367, "lon": -74.012178}, {"name": "Bronx Community College", "address": "2155 University Avenue, Bronx, NY 10453", "lat": 40.856673, "lon": -73.910127}, {"name": "Hostos Community College", "address": "500 Grand Concourse, Bronx, NY 10451", "lat": 40.817828, "lon": -73.926862}, {"name": "Kingsborough Community College", "address": "2001 Oriental Boulevard, Brooklyn, NY 11235", "lat": 40.578349, "lon": -73.934465}, {"name": "LaGuardia Community College", "address": "31-10 Thomson Avenue, Long Island City, NY 11101", "lat": 40.743951, "lon": -73.935154}, {"name": "Queensborough Community College", "address": "222-05 56th Avenue, Bayside, NY 11364", "lat": 40.75615, "lon": -73.75755}, {"name": "Guttman Community College", "address": "50 West 40th Street, New York, NY 10018", "lat": 40.752846, "lon": -73.984133}, {"name": "Medgar Evers College", "address": "1650 Bedford Avenue, Brooklyn, NY 11225", "lat": 40.66624, "lon": -73.957349}, {"name": "New York City College of Technology (City Tech)", "address": "300 Jay Street, Brooklyn, NY 11201", "lat": 40.695507, "lon": -73.987882}, {"name": "College of Staten Island", "address": "2800 Victory Boulevard, Staten Island, NY 10314", "lat": 40.608648, "lon": -74.153563}, {"name": "School of Labor and Urban Studies (CUNY SLU)", "address": "25 West 43rd Street, 19th Floor, New York, NY 10036", "lat": 40.75541, "lon": -73.98184}, {"name": "CUNY School of Law", "address": "2 Court Square, Long Island City, NY 11101", "lat": 40.747639, "lon": -73.943676}, {"name": "The Graduate School and University Center (CUNY Graduate Center)", "address": "365 5th Avenue, New York, NY 10016", "lat": 40.748724, "lon": -73.984205}, {"name": "CUNY School of Professional Studies (CUNY SPS)", "address": "119 West 31st Street, New York, NY 10001", "lat": 40.748151, "lon": -73.989723}, {"name": "CUNY School of Public Health and Health Policy (CUNY SPH)", "address": "55 W 125th Street, New York, NY 10027", "lat": 40.80771, "lon": -73.9442}, {"name": "Craig Newmark Graduate School of Journalism at CUNY", "address": "219 West 40th Street, New York, NY 10018", "lat": 40.755343, "lon": -73.988846}, {"name": "Macaulay Honors College", "address": "35 West 67th Street, New York, NY 10023", "lat": 40.77384, "lon": -73.9802}, {"name": "Baruch College", "address": "55 Lexington Ave at 24th Street, New York, NY 10010", "lat": 40.740977, "lon": -73.984252}, {"name": "Brooklyn College", "address": "2900 Bedford Avenue, Brooklyn, NY 11210", "lat": 40.630276, "lon": -73.955545}, {"name": "The City College of New York (CCNY)", "address": "160 Convent Avenue, New York, NY 10031", "lat": 40.819548, "lon": -73.949518}, {"name": "CUNY School of Medicine (at CCNY)", "address": "160 Convent Avenue, New York, NY 10031", "lat": 40.819548, "lon": -73.949518}, {"name": "Hunter College", "address": "695 Park Avenue, New York, NY 10065", "lat": 40.768731, "lon": -73.964915}, {"name": "John Jay College of Criminal Justice", "address": "524 West 59th Street, New York, NY 10019", "lat": 40.769939, "lon": -73.986469}, {"name": "Lehman College", "address": "250 Bedford Park Boulevard West, Bronx, NY 10468", "lat": 40.873442, "lon": -73.889361}, {"name": "Queens College", "address": "65-30 Kissena Blvd, Flushing, NY 11367", "lat": 40.736316, "lon": -73.820035}, {"name": "York College", "address": "94-20 Guy R. Brewer Boulevard, Jamaica, NY 11451", "lat": 40.702821, "lon": -73.795776}];
+
+    const map = L.map('map', { zoomControl: true }).setView([40.73, -73.95], 11);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const cluster = L.markerClusterGroup({
+      showCoverageOnHover: false,
+      spiderfyOnMaxZoom: true,
+      disableClusteringAtZoom: 16
+    });
+
+    // Map of key -> marker
+    const markerByKey = new Map();
+
+    function keyFor(s) {
+      return `${s.name}|||${s.address}`;
+    }
+
+    function makePopup(s) {
+      const gmaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address)}`;
+      return `
+        <div class="popup-title">${s.name}</div>
+        <div class="popup-address">${s.address}</div>
+        <div style="margin-top:6px; font-size:12px;">
+          <a href="${gmaps}" target="_blank" rel="noopener">Open in Google Maps</a>
+        </div>
+      `;
+    }
+
+    function buildMarkers(list) {
+      cluster.clearLayers();
+      markerByKey.clear();
+
+      list.forEach(s => {
+        const m = L.marker([s.lat, s.lon]).bindPopup(makePopup(s));
+        m._school = s;
+        cluster.addLayer(m);
+        markerByKey.set(keyFor(s), m);
+      });
+
+      map.addLayer(cluster);
+      document.getElementById('count').textContent = `${list.length} / ${SCHOOLS.length}`;
+    }
+
+    function renderLegend(list) {
+      const ul = document.getElementById('legendList');
+      const empty = document.getElementById('legendEmpty');
+      ul.innerHTML = '';
+
+      if (!list.length) {
+        empty.style.display = 'block';
+        return;
+      }
+      empty.style.display = 'none';
+
+      // sort alphabetically for easier scanning
+      const sorted = [...list].sort((a,b) => a.name.localeCompare(b.name));
+
+      sorted.forEach(s => {
+        const li = document.createElement('li');
+        li.className = 'legend-item';
+        li.innerHTML = `
+          <div class="legend-title">${s.name}</div>
+          <div class="legend-address">${s.address}</div>
+        `;
+        li.addEventListener('click', () => {
+          const m = markerByKey.get(keyFor(s));
+          if (!m) return;
+          cluster.zoomToShowLayer(m, () => {
+            map.setView(m.getLatLng(), Math.max(map.getZoom(), 15), { animate: true });
+            m.openPopup();
+          });
+        });
+        ul.appendChild(li);
+      });
+    }
+
+    function fitToCurrent() {
+      const layers = cluster.getLayers();
+      if (!layers.length) return;
+      const group = new L.featureGroup(layers);
+      map.fitBounds(group.getBounds().pad(0.15));
+    }
+
+    function applySearch() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      let filtered = SCHOOLS;
+      if (q) {
+        filtered = SCHOOLS.filter(s =>
+          (s.name + " " + s.address).toLowerCase().includes(q)
+        );
+      }
+      buildMarkers(filtered);
+      renderLegend(filtered);
+      fitToCurrent();
+    }
+
+    document.getElementById('q').addEventListener('input', () => {
+      window.clearTimeout(window.__t);
+      window.__t = window.setTimeout(applySearch, 120);
+    });
+
+    document.getElementById('fit').addEventListener('click', fitToCurrent);
+
+    document.getElementById('reset').addEventListener('click', () => {
+      document.getElementById('q').value = '';
+      applySearch();
+    });
+
+    // init
+    applySearch();
+  </script>
+</body>
+</html>
